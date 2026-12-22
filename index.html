@@ -534,13 +534,11 @@ dialog label>*{color:var(--ink);font-size:16px;font-family:var(--sans);letter-sp
 <label id="s-new">Adın<input id="s-name" maxlength="30" required autocomplete="off"></label>
 <label>Başlangıç tarihi<input id="s-since" type="date"></label>
 <p class="small">Tarih ikinizde de ortak görünür. İstersen boş bırakıp sonra ekleyebilirsin.</p>
-<div class="row" style="flex-wrap:wrap"><button class="ghost" type="button" id="s-push" hidden>Bildirimleri aç</button><button class="ghost" type="button" id="s-out">Çıkış yap</button></div>
+<label id="s-urll">Bildirim adresi<input id="s-url" type="url" autocomplete="off" autocapitalize="off" placeholder="https://ortak-not-bildirim…workers.dev"></label>
+<div class="row" style="flex-wrap:wrap"><button class="go" type="button" id="s-push" hidden>Bildirimleri aç</button><button class="ghost" type="button" id="s-out">Çıkış yap</button></div>
 <div class="row"><button id="s-save" class="go grow" value="ok">Kaydet</button><button class="ghost" type="button" data-close>Kapat</button></div></form></dialog>
 
 <script>
-/* AYARLAR: bildirimler icin bu iki deger sonradan doldurulur. Bosken bildirim dugmesi gorunmez. */
-const BILDIRIM_ADRESI='';   /* Cloudflare Worker adresi: https://....workers.dev */
-const BILDIRIM_ANAHTARI=''; /* VAPID acik anahtari (gizli olan degil) */
 const FIREBASE={apiKey:"AIzaSyDA_SKX1Iz8bY_jGsfXvjx0pBrOAM3teK4",authDomain:"ortak-not.firebaseapp.com",projectId:"ortak-not",storageBucket:"ortak-not.firebasestorage.app",messagingSenderId:"496189211581",appId:"1:496189211581:web:3fa3a1d0d4ff61ba6788d4"};
 self.ikDB=(async()=>{
   const V='https://www.gstatic.com/firebasejs/11.6.1/';
@@ -576,7 +574,7 @@ try{list=localStorage.getItem('ik-list')||list}catch(e){}
 const me=()=>S.members.find(m=>m.id===uid),you=()=>S.members.find(m=>m.id!==uid);
 const nm=id=>S.members.find(m=>m.id===id)?.name||'',since=()=>{const s=S.settings.find(x=>x.id==='couple')?.since;return okDate(s)?s:''};
 const note=t=>{$('note').textContent=t||'';$('note').hidden=!t};
-let tt;const toast=(t,undo)=>{const b=$('toast');b.hidden=false;b.firstElementChild.textContent=t;b.lastElementChild.hidden=!undo;b.lastElementChild.onclick=()=>{b.hidden=true;undo&&undo()};clearTimeout(tt);tt=setTimeout(()=>b.hidden=true,undo?7000:3500)};
+let tt;const toast=(t,undo)=>{const b=$('toast');(document.querySelector('dialog[open]')||document.body).append(b);b.hidden=false;b.firstElementChild.textContent=t;b.lastElementChild.hidden=!undo;b.lastElementChild.onclick=()=>{b.hidden=true;undo&&undo()};clearTimeout(tt);tt=setTimeout(()=>b.hidden=true,undo?7000:3500)};
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 async function write(fn){
   if(!db||!canW){toast('Şu an kaydedilemiyor');return false}
@@ -656,7 +654,7 @@ function open(k,o,vals){
   for(const f in F[k])$(F[k][f]).value=v[f]||'';
   if(k==='event'){$('e-h').textContent=o?'Planı düzenle':'Yeni plan';$('e-endl').hidden=!!$('e-rep').value}
   if(k==='wish')$('w-h').textContent=o?'İsteği düzenle':'Yeni istek';
-  if(k==='set')pushBtn();
+  if(k==='set'){$('s-url').value=url();$('s-urll').hidden=!!url();pushBtn()}
   editing.base={...o};const d=$('d-'+k),x=d.querySelector('[data-del]');if(x)x.hidden=!o;if(!d.open)d.showModal()}
 $('e-rep').onchange=()=>$('e-endl').hidden=!!$('e-rep').value;
 const vals=k=>Object.fromEntries(Object.entries(F[k]).map(([f,i])=>[f,$(i).value.trim()]));
@@ -665,7 +663,8 @@ for(const k in F){const d=$('d-'+k);
   d.querySelector('[data-close]').onclick=()=>d.close();
   const x=d.querySelector('[data-del]');if(x)x.onclick=()=>{const o=editing.o;d.close();del(C[k],[o],'Silindi')};
   d.querySelector('form').onsubmit=async ev=>{ev.preventDefault();const v=vals(k),o=editing.o;let ok;
-    if(k==='set'){if(!v.name)return;ok=await put('members',uid,{name:v.name});if(ok&&v.since!==since())ok=await put('settings','couple',{since:v.since})}
+    if(k==='set'){if(!v.name)return;ok=await put('members',uid,{name:v.name});if(ok&&v.since!==since())ok=await put('settings','couple',{since:v.since});
+      const w=$('s-url').value.trim();if(ok&&w&&w!==url()){const m=/^(https:\/\/)?(ortak-not-bildirim[\w.-]*\.workers\.dev)\/?$/i.exec(w);if(!m)return toast('Bildirim adresi hatalı görünüyor');if(await put('settings','bildirim',{url:'https://'+m[2].toLowerCase()}))return toast('Kaydedildi. Şimdi Bildirimleri aç’a dokun')}}
     else{if(!(v.title||v.text))return;
       if(k==='event'&&(v.rep||v.end<=v.date))v.end='';
       if(k==='wish'&&v.link&&!/^https?:\/\//i.test(v.link))v.link='https://'+v.link;if(k==='wish')v.link=v.link.replace(/^http:/i,'https:');
@@ -713,7 +712,7 @@ function connect(id){
   const take=(c,s)=>{S[c]=s.docs.map(x=>({...x.data(),id:x.id}));if(!s.metadata.fromCache){ready[c]=1;clearTimeout(slow);if(ready.members)note('')}
     /* rezervasyonlar yalnizca partnerin istekleri icin sorgulanir; kendi isteklerinin rezervasyonunu kural da vermez */
     if(!subR&&you())subR=db.listen('reservations',['owner','==',you().id],x=>take('reservations',x),bad);
-    draw();if(!s.metadata.fromCache)welcome()};
+    draw();if(c==='settings'&&$('d-set').open&&url()){$('s-url').value=url();$('s-urll').hidden=true;pushBtn()}if(!s.metadata.fromCache)welcome()};
   for(const c in S)if(c!=='reservations')db.listen(c,null,s=>take(c,s),bad)}
 $('g-form').onsubmit=async e=>{e.preventDefault();$('g-msg').textContent='Giriş yapılıyor…';
   try{await api.login($('g-mail').value.trim(),$('g-pass').value);$('g-pass').value='';$('g-msg').textContent=''}
@@ -723,20 +722,26 @@ $('s-out').onclick=async()=>{const b=$('s-out');if(!b.dataset.ok){b.dataset.ok=1
   try{const p=await cur();if(p){await call('/unsubscribe',{endpoint:p.endpoint});await p.unsubscribe()}}catch(e){}
   await api.logout()};
 
-/* bildirimler: Cloudflare adresi girilince calisir */
-const push=!!(BILDIRIM_ADRESI&&BILDIRIM_ANAHTARI);
-if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
-async function call(p,o){const t=await api.auth.currentUser.getIdToken();const q=await fetch(BILDIRIM_ADRESI.replace(/\/+$/,'')+p,{method:'POST',keepalive:true,headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify(o)});if(!q.ok)throw Error(q.status);return q.json()}
-function notify(kind){if(push)call('/notify',{kind}).catch(()=>{})}
-async function cur(){if(!push||!('serviceWorker'in navigator)||!('PushManager'in self))return null;return(await navigator.serviceWorker.ready).pushManager.getSubscription()}
-async function pushBtn(){const b=$('s-push');$('s-out').textContent='Çıkış yap';delete $('s-out').dataset.ok;b.hidden=!push;if(!push)return;
-  try{b.textContent=await cur()&&Notification.permission==='granted'?'Bildirimler açık':'Bildirimleri aç'}catch(e){}}
+/* bildirimler: servis adresi Ayarlar'dan bir kez girilir, ortak veride durur */
+const url=()=>{const u=S.settings.find(x=>x.id==='bildirim')?.url||'';return/^https:\/\/ortak-not-bildirim[\w.-]*\.workers\.dev$/.test(u)?u:''};
+const can=()=>'serviceWorker'in navigator&&'PushManager'in self&&'Notification'in self;
+let reg=null,key=null;
+if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js').catch(()=>{});navigator.serviceWorker.ready.then(r=>reg=r)}
+async function call(p,o){const t=await api.auth.currentUser.getIdToken();const q=await fetch(url()+p,{method:'POST',keepalive:true,headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify(o)});if(!q.ok)throw Error('servis '+q.status);return q.json()}
+function notify(kind){if(url())call('/notify',{kind}).catch(()=>{})}
+async function cur(){return url()&&can()&&reg?reg.pushManager.getSubscription():null}
+async function pushBtn(){const b=$('s-push');$('s-out').textContent='Çıkış yap';delete $('s-out').dataset.ok;b.hidden=!url();if(!url())return;
+  /* anahtar onceden alinir ki dokununca iPhone izni hemen sorulabilsin */
+  if(!key)fetch(url()+'/key').then(r=>r.json()).then(j=>key=j.key||null).catch(()=>{});
+  try{b.textContent=await cur()&&Notification.permission==='granted'?'Bildirimleri dene':'Bildirimleri aç'}catch(e){}}
 $('s-push').onclick=async()=>{
-  if(!('PushManager'in self)||!('Notification'in self))return toast('Önce Safari’de Paylaş → Ana Ekrana Ekle, sonra oradan aç');
-  if(await Notification.requestPermission()!=='granted')return toast('İzin verilmedi. iPhone Ayarlar → Bildirimler’den açabilirsin');
-  try{const g=await navigator.serviceWorker.ready,k=Uint8Array.from(atob(BILDIRIM_ANAHTARI.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
-    const p=await g.pushManager.getSubscription()||await g.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:k});
-    await call('/subscribe',{subscription:p.toJSON()});toast('Bildirimler açıldı');pushBtn()}catch(e){toast('Bildirim açılamadı ('+e.message+')')}};
+  if(!can())return toast('Safari’de Paylaş → Ana Ekrana Ekle de, uygulamayı oradan aç');
+  if(!key||!reg){pushBtn();return toast('Servise bağlanıyor, birkaç saniye sonra tekrar dokun')}
+  if(await Notification.requestPermission()!=='granted')return toast('İzin verilmedi. iPhone Ayarlar → Bildirimler → Ortak Not’tan açabilirsin');
+  try{const k=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+    const p=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:k});
+    await call('/subscribe',{subscription:p.toJSON()});const z=await call('/notify',{kind:'test'});
+    toast(z.sent?'Açıldı. Deneme bildirimi yolda':'Açıldı. Bir dakika sonra tekrar dokunup dene');pushBtn()}catch(e){toast('Bildirim açılamadı ('+e.message+')')}};
 
 /* iPhone klavyesi açılınca pencereyi yukarı al */
 const vv=self.visualViewport,kb=()=>document.documentElement.style.setProperty('--kb',Math.max(0,innerHeight-vv.height-vv.offsetTop)+'px');vv?.addEventListener('resize',kb);vv?.addEventListener('scroll',kb);
