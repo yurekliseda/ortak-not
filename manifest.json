@@ -1,0 +1,14 @@
+{
+  "name": "Ortak Not",
+  "short_name": "Ortak Not",
+  "lang": "tr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#121a1e",
+  "theme_color": "#121a1e",
+  "icons": [
+    { "src": "./apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
